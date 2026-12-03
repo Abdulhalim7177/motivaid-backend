@@ -142,10 +142,7 @@ export class SyncService {
       if (!found) return this.result(change, 'rejected', 'parent_missing', `${parent.column} ${parentId}`);
     }
 
-    if (spec.table === 'training_assessments') {
-      const graded = await this.grade(userId, row);
-      if (typeof graded === 'string') return this.result(change, 'rejected', 'invalid', graded);
-    }
+    if (spec.table === 'training_assessments') return this.applyAssessment(userId, spec, change, row);
 
     // The server owns ownership: whatever the app sent, the row belongs to the caller.
     const data = { ...toPrismaData(spec.columns, row), ...owner } as Record<string, unknown>;
@@ -176,31 +173,65 @@ export class SyncService {
   }
 
   /**
-   * Training scores are the server's: the assessment is graded from the answers
-   * or interventions in assessment_data, and the app's score and pass flag are
-   * replaced. Returns an error message when it can't be graded.
+   * Training assessments are graded by the server and then immutable: the
+   * app's score and pass flag are replaced by the grade worked out from the
+   * answers or interventions in assessment_data, a re-push of an existing
+   * assessment is a duplicate (never re-graded), and at most
+   * MAX_ATTEMPTS_PER_HOUR are accepted per user and item. The count and the
+   * insert run under a per-(user, item) lock, so parallel pushes can't overshoot.
    */
-  private async grade(userId: string, row: Record<string, unknown>): Promise<true | string> {
-    if (row.content_id == null) return 'content_id: required';
-    const recentAttempts = await this.prisma.trainingAssessment.count({
-      where: { userId, contentId: row.content_id as string, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
-    });
-    if (recentAttempts >= MAX_ATTEMPTS_PER_HOUR) return 'too many attempts at this item in the last hour';
+  private async applyAssessment(
+    userId: string,
+    spec: TableSpec,
+    change: SyncChange,
+    row: Record<string, unknown>,
+  ): Promise<ChangeResult> {
+    const existing = await this.prisma.trainingAssessment.findUnique({ where: { id: change.record_id }, select: { userId: true } });
+    if (existing) return existing.userId === userId ? this.result(change, 'skipped', 'duplicate') : this.result(change, 'rejected', 'forbidden');
+
+    const contentId = row.content_id as string | undefined;
+    if (!contentId) return this.result(change, 'rejected', 'invalid', 'content_id: required');
     const content = await this.prisma.trainingContent.findFirst({
-      where: { id: row.content_id as string, deletedAt: null },
+      where: { id: contentId, deletedAt: null },
       select: { contentType: true, contentData: true },
     });
-    if (!content) return `content_id: unknown training content ${String(row.content_id)}`;
+    if (!content) return this.result(change, 'rejected', 'invalid', `content_id: unknown training content ${contentId}`);
+
+    let graded;
     try {
-      const grade = gradeAssessment(content.contentType, content.contentData, row.assessment_data);
-      row.score = grade.score;
-      row.is_passed = grade.isPassed;
-      row.assessment_data = { ...(row.assessment_data as object), ...grade.details, graded_by: 'server' };
-      return true;
+      graded = gradeAssessment(content.contentType, content.contentData, row.assessment_data);
     } catch (error) {
-      if (error instanceof GradingError) return `assessment_data: ${error.message}`;
+      if (error instanceof GradingError) return this.result(change, 'rejected', 'invalid', `assessment_data: ${error.message}`);
       throw error;
     }
+    const data = {
+      ...toPrismaData(spec.columns, row),
+      userId,
+      id: change.record_id,
+      score: graded.score,
+      isPassed: graded.isPassed,
+      assessmentData: { ...(row.assessment_data as object), ...graded.details, graded_by: 'server' },
+      updatedAt: (row.updated_at as Date | undefined) ?? change.client_updated_at ?? new Date(),
+    };
+
+    return this.prisma.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext(${`assessment:${userId}:${contentId}`}))) AS locked`;
+      // server_updated_at is set by the server and assessments are never updated, so it is the time it was accepted.
+      const recent = await tx.trainingAssessment.count({
+        where: { userId, contentId, serverUpdatedAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+      });
+      if (recent >= MAX_ATTEMPTS_PER_HOUR) {
+        return this.result(change, 'rejected', 'invalid', 'too many attempts at this item in the last hour');
+      }
+      try {
+        await tx.trainingAssessment.create({ data: data as unknown as Prisma.TrainingAssessmentUncheckedCreateInput });
+      } catch (error) {
+        // The same id pushed twice at once: the other request created it.
+        if (prismaCode(error) === 'P2002') return this.result(change, 'skipped', 'duplicate');
+        throw error;
+      }
+      return this.result(change, 'applied');
+    });
   }
 
   /** The id is new but a unique key matched: another device created the same logical row, or a concurrent push won. */

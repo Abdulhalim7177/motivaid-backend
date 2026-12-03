@@ -135,3 +135,25 @@ describe('training progression', () => {
     expect(pulled.body.tables.certificates[0].identifier).toBe(first.certificates[0].identifier);
   });
 });
+
+describe('assessment attempts', () => {
+  it('never re-grades an assessment and caps attempts per hour, even in parallel', async () => {
+    const res = await request(server())
+      .post('/auth/register')
+      .send({ email: 'limits@example.com', password: 'progression-pass-1', full_name: 'Limits' })
+      .expect(201);
+    const auth = `Bearer ${res.body.access_token}`;
+    const send = (changes: unknown[]) => request(server()).post('/sync/push').set('authorization', auth).send({ changes }).expect(200);
+
+    const first = assessment('quiz', { answers: [0, 0] });
+    await send([first]);
+    // Same id again with right answers: a duplicate, still graded 50.
+    const again = await send([{ ...first, data: { ...first.data, assessment_data: JSON.stringify({ answers: [1, 0] }) } }]);
+    expect(again.body.results[0]).toMatchObject({ status: 'skipped', reason: 'duplicate' });
+
+    const results = await Promise.all(Array.from({ length: 12 }, () => send([assessment('quiz', { answers: [1, 0] })])));
+    const statuses = results.map((r) => r.body.results[0].status);
+    expect(statuses.filter((s) => s === 'applied')).toHaveLength(9);
+    expect(statuses.filter((s) => s === 'rejected')).toHaveLength(3);
+  });
+});
