@@ -48,6 +48,8 @@ export interface TableSpec {
   naturalKey?: { name: string; fields: string[] };
   /** When the natural key matches, keep the first row instead of updating it (certificates are issued once). */
   naturalKeyKeepsFirst?: boolean;
+  /** The server writes these rows; a push is refused (certificates are issued by POST /training/progression). */
+  pullOnly?: boolean;
   /** Whether the row has a client `updated_at` column the app sends (used for last-write-wins). */
   hasClientUpdatedAt?: boolean;
 }
@@ -242,6 +244,7 @@ export const TABLES: Record<SyncTable, TableSpec> = {
     model: 'certificate',
     ownerField: 'userId',
     ownerColumn: 'user_id',
+    pullOnly: true,
     naturalKey: { name: 'userId_certificateType', fields: ['userId', 'certificateType'] },
     naturalKeyKeepsFirst: true,
     columns: [

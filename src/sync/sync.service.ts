@@ -20,7 +20,7 @@ export interface ChangeResult {
    * issued), `not_found` (delete of a row the server never had).
    * rejected: `invalid`, `forbidden` (another user's row), `parent_missing`
    * (the case or profile it points at hasn't synced yet: retry later),
-   * `invalid_reference`, `error`.
+   * `invalid_reference`, `read_only` (a table only the server writes), `error`.
    */
   reason?: string;
   error?: string;
@@ -101,6 +101,7 @@ export class SyncService {
   }
 
   private async applyChange(userId: string, spec: TableSpec, change: SyncChange): Promise<ChangeResult> {
+    if (spec.pullOnly) return this.result(change, 'rejected', 'read_only');
     const delegate = this.delegate(spec.model);
     const owner = { [spec.ownerField]: userId };
     const clientTime = change.client_updated_at ?? new Date();

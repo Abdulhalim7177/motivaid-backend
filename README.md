@@ -57,6 +57,7 @@ npm run start:dev           # http://localhost:3000, API docs at http://localhos
 | GET / PATCH | `/users/me` | bearer | Profile; role and email can't be changed here |
 | GET | `/training/content?stage=` | bearer | Training content |
 | GET | `/training/content/:id` | bearer | One item |
+| POST | `/training/progression` | bearer | Re-evaluates the caller's training from synced progress and assessments: advances the stage, sets the completion percentage, issues certificates |
 | POST | `/sync/push` | bearer | Up to 500 queued changes, a status for each |
 | GET | `/sync/pull?since=` | bearer | Changed rows per table |
 
@@ -82,7 +83,7 @@ The server enforces these rules:
 - **Children.** A child row is only accepted when its case belongs to the caller.
 - **Conflicts.** Last write wins, compared on the device's `updated_at`.
 
-Tables: `maternal_profiles`, `pph_cases`, `interventions`, `vital_signs`, `identification_checks`, `training_progress`, `training_assessments`, `certificates`, and `profiles` (update only).
+Tables: `maternal_profiles`, `pph_cases`, `interventions`, `vital_signs`, `identification_checks`, `training_progress`, `training_assessments`, `certificates` (pull only: the server issues them), and `profiles` (update only; training stage and completion percentage are set by the server).
 
 ## Configuration
 

@@ -71,8 +71,6 @@ export class UsersRepository {
         professionalRole: changes.professional_role,
         yearsOfExperience: changes.years_of_experience,
         facilityLocation: changes.facility_location,
-        currentTrainingStage: changes.current_training_stage,
-        trainingCompletionPercentage: changes.training_completion_percentage,
         avatarUrl: changes.avatar_url,
         bio: changes.bio,
         voiceEnabled: changes.voice_enabled,

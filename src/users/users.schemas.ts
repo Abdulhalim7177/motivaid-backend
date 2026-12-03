@@ -4,8 +4,8 @@ const trimmed = (max: number) => z.string().trim().max(max);
 const optionalText = (max: number) => trimmed(max).nullable().optional();
 
 /**
- * Fields a user may change on their own profile. Email, role and active state
- * are not here: a user can't promote or re-address themselves.
+ * Fields a user may change on their own profile. Email, role, active state and training
+ * stage are not here: a user can't promote, certify or re-address themselves.
  */
 export const updateProfileSchema = z.strictObject({
   full_name: trimmed(120).min(1).optional(),
@@ -13,8 +13,6 @@ export const updateProfileSchema = z.strictObject({
   professional_role: optionalText(80),
   years_of_experience: z.number().int().min(0).max(80).nullable().optional(),
   facility_location: optionalText(160),
-  current_training_stage: z.enum(['Beginner', 'Intermediate', 'Advanced']).optional(),
-  training_completion_percentage: z.number().int().min(0).max(100).optional(),
   avatar_url: optionalText(2048),
   bio: optionalText(1000),
   voice_enabled: z.boolean().optional(),
