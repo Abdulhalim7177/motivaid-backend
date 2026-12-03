@@ -130,6 +130,14 @@ export function gradeScenario(contentData: unknown, assessmentData: unknown): Gr
     }
   }
 
+  // A person needs at least a second per required intervention; faster is a forged log.
+  if (outcome === 'success' && elapsed < def.target_interventions.length) {
+    throw new GradingError('intervention_log is faster than a person can act');
+  }
+  const perSecond = new Map<number, number>();
+  for (const e of entries) perSecond.set(e.at_seconds, (perSecond.get(e.at_seconds) ?? 0) + 1);
+  if ([...perSecond.values()].some((n) => n > 2)) throw new GradingError('intervention_log has too many actions in one second');
+
   let score = 0;
   if (outcome === 'success') {
     score = 100;

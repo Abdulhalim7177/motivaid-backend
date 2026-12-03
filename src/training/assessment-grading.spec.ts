@@ -40,6 +40,11 @@ describe('gradeScenario', () => {
     expect(run([['massage', 3]])).toMatchObject({ score: 0, details: expect.objectContaining({ outcome: 'failure' }) });
   });
 
+  it('refuses logs no person could produce', () => {
+    expect(() => run([['massage', 0], ['oxytocin', 0], ['txa', 1]])).toThrow(GradingError);
+    expect(() => run([['massage', 1], ['oxytocin', 1], ['txa', 1]])).toThrow(GradingError);
+  });
+
   it('refuses logs out of time order', () => {
     expect(() => run([['massage', 9], ['txa', 3]])).toThrow(GradingError);
   });

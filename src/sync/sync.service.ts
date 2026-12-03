@@ -27,6 +27,9 @@ export interface ChangeResult {
   error?: string;
 }
 
+/** Assessments accepted per user and item per hour: guessing a quiz by brute force takes many more. */
+const MAX_ATTEMPTS_PER_HOUR = 10;
+
 /** Rows per table in one pull page. */
 const PULL_PAGE_SIZE = 1000;
 /**
@@ -140,7 +143,7 @@ export class SyncService {
     }
 
     if (spec.table === 'training_assessments') {
-      const graded = await this.grade(row);
+      const graded = await this.grade(userId, row);
       if (typeof graded === 'string') return this.result(change, 'rejected', 'invalid', graded);
     }
 
@@ -177,8 +180,12 @@ export class SyncService {
    * or interventions in assessment_data, and the app's score and pass flag are
    * replaced. Returns an error message when it can't be graded.
    */
-  private async grade(row: Record<string, unknown>): Promise<true | string> {
+  private async grade(userId: string, row: Record<string, unknown>): Promise<true | string> {
     if (row.content_id == null) return 'content_id: required';
+    const recentAttempts = await this.prisma.trainingAssessment.count({
+      where: { userId, contentId: row.content_id as string, createdAt: { gte: new Date(Date.now() - 60 * 60 * 1000) } },
+    });
+    if (recentAttempts >= MAX_ATTEMPTS_PER_HOUR) return 'too many attempts at this item in the last hour';
     const content = await this.prisma.trainingContent.findFirst({
       where: { id: row.content_id as string, deletedAt: null },
       select: { contentType: true, contentData: true },
