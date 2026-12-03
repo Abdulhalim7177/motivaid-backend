@@ -83,7 +83,7 @@ The server enforces these rules:
 - **Children.** A child row is only accepted when its case belongs to the caller.
 - **Conflicts.** Last write wins, compared on the device's `updated_at`.
 
-Tables: `maternal_profiles`, `pph_cases`, `interventions`, `vital_signs`, `identification_checks`, `training_progress`, `training_assessments`, `certificates` (pull only: the server issues them), and `profiles` (update only; training stage and completion percentage are set by the server).
+Tables: `maternal_profiles`, `pph_cases`, `interventions`, `vital_signs`, `identification_checks`, `training_progress`, `training_assessments`, `training_assessments` (graded by the server on push: quizzes from `assessment_data.answers`, scenarios by replaying `assessment_data.intervention_log`; the app's `score` and `is_passed` are replaced, and an assessment that can't be graded is rejected as `invalid`), `certificates` (pull only: the server issues them), and `profiles` (update only; training stage and completion percentage are set by the server).
 
 ## Configuration
 

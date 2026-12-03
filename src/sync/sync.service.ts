@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { GradingError, gradeAssessment } from '../training/assessment-grading.js';
 import { toTrainingContentResponse } from '../training/training.mapper.js';
 import { toProfileResponse } from '../users/user.types.js';
 import { rowSchema, serialize, toPrismaData } from './sync.columns.js';
@@ -138,6 +139,11 @@ export class SyncService {
       if (!found) return this.result(change, 'rejected', 'parent_missing', `${parent.column} ${parentId}`);
     }
 
+    if (spec.table === 'training_assessments') {
+      const graded = await this.grade(row);
+      if (typeof graded === 'string') return this.result(change, 'rejected', 'invalid', graded);
+    }
+
     // The server owns ownership: whatever the app sent, the row belongs to the caller.
     const data = { ...toPrismaData(spec.columns, row), ...owner } as Record<string, unknown>;
     const updatedAt = (data.updatedAt as Date | undefined) ?? clientTime;
@@ -163,6 +169,30 @@ export class SyncService {
     } catch (error) {
       if (prismaCode(error) !== 'P2002') throw error;
       return this.onUniqueConflict(userId, spec, change, data, updatedAt);
+    }
+  }
+
+  /**
+   * Training scores are the server's: the assessment is graded from the answers
+   * or interventions in assessment_data, and the app's score and pass flag are
+   * replaced. Returns an error message when it can't be graded.
+   */
+  private async grade(row: Record<string, unknown>): Promise<true | string> {
+    if (row.content_id == null) return 'content_id: required';
+    const content = await this.prisma.trainingContent.findFirst({
+      where: { id: row.content_id as string, deletedAt: null },
+      select: { contentType: true, contentData: true },
+    });
+    if (!content) return `content_id: unknown training content ${String(row.content_id)}`;
+    try {
+      const grade = gradeAssessment(content.contentType, content.contentData, row.assessment_data);
+      row.score = grade.score;
+      row.is_passed = grade.isPassed;
+      row.assessment_data = { ...(row.assessment_data as object), ...grade.details, graded_by: 'server' };
+      return true;
+    } catch (error) {
+      if (error instanceof GradingError) return `assessment_data: ${error.message}`;
+      throw error;
     }
   }
 

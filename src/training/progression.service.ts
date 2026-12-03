@@ -1,14 +1,13 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { Injectable } from '@nestjs/common';
 import { AuditService } from '../audit/audit.service.js';
+import { PASS_SCORE } from './assessment-grading.js';
 import { PrismaService } from '../prisma/prisma.service.js';
 import { toProfileResponse } from '../users/user.types.js';
 
 export const STAGES = ['Beginner', 'Intermediate', 'Advanced'] as const;
 /** The certificate for finishing the Advanced stage. */
 export const MASTER_CERTIFICATE = 'E-MOTIVE Master';
-/** Lowest assessment score that counts as a pass (the app's quiz and scenario screens use the same). */
-export const PASS_SCORE = 85;
 
 /** Content that only counts as done with a passed assessment behind it. */
 const ASSESSED_TYPES = new Set(['quiz', 'scenario']);
@@ -22,8 +21,10 @@ function newCertificateIdentifier(): string {
 
 /**
  * Training stage, completion percentage and certificates are the server's to
- * decide, from the progress and assessments the app has synced. The app can
- * report its own progress, but it can't promote itself or issue certificates.
+ * decide, worked out afresh each time from the progress and assessments the app
+ * has synced. Quiz and scenario items count only with a passed assessment, and
+ * assessments are graded by the server on push (sync.service, assessment-grading),
+ * so the app can't promote itself or earn a certificate with a claimed score.
  */
 @Injectable()
 export class ProgressionService {
@@ -38,7 +39,14 @@ export class ProgressionService {
       this.prisma.trainingContent.findMany({ where: { deletedAt: null } }),
       this.prisma.trainingProgress.findMany({ where: { userId, deletedAt: null, status: 'Completed' } }),
       this.prisma.trainingAssessment.findMany({
-        where: { userId, deletedAt: null, isPassed: true, score: { gte: PASS_SCORE } },
+        where: {
+          userId,
+          deletedAt: null,
+          isPassed: true,
+          score: { gte: PASS_SCORE },
+          // Only results the server graded (rows from before grading existed don't count).
+          assessmentData: { path: ['graded_by'], equals: 'server' },
+        },
       }),
     ]);
 
@@ -52,11 +60,13 @@ export class ProgressionService {
       return items.length > 0 && items.every(isDone);
     };
 
-    // Stages only move forward, one at a time, while the current one is complete.
-    const startIndex = Math.max(0, STAGES.indexOf(user.currentTrainingStage as (typeof STAGES)[number]));
-    let stageIndex = startIndex;
+    // The stage follows from the data alone: the first stage not yet complete.
+    // Nothing stored (an old stage value, a pushed one) is trusted.
+    const previousIndex = STAGES.indexOf(user.currentTrainingStage as (typeof STAGES)[number]);
+    let stageIndex = 0;
     while (stageIndex < STAGES.length - 1 && stageDone(STAGES[stageIndex])) stageIndex++;
     const stage = STAGES[stageIndex];
+    const allStagesDone = STAGES.every(stageDone);
 
     const done = content.filter(isDone).length;
     const percentage = content.length ? Math.round((done / content.length) * 100) : 0;
@@ -67,12 +77,12 @@ export class ProgressionService {
         data: { currentTrainingStage: stage, trainingCompletionPercentage: percentage },
       });
     }
-    if (stageIndex > startIndex) {
-      await this.audit.log(userId, 'training.stage_advanced', { from: STAGES[startIndex], to: stage });
+    if (stageIndex > previousIndex) {
+      await this.audit.log(userId, 'training.stage_advanced', { from: user.currentTrainingStage, to: stage });
     }
 
     const issued: string[] = [];
-    if (stage === 'Advanced' && stageDone('Advanced')) {
+    if (allStagesDone) {
       const scores = content
         .filter((c) => c.stage === 'Advanced' && ASSESSED_TYPES.has(c.contentType))
         .map((c) => bestScore.get(c.id) ?? 0);
@@ -105,7 +115,7 @@ export class ProgressionService {
     ]);
     return {
       profile: toProfileResponse(fresh),
-      advanced_to: stageIndex > startIndex ? stage : null,
+      advanced_to: stageIndex > previousIndex ? stage : null,
       certificates_issued: issued,
       certificates: certificates.map((c) => ({
         id: c.id,
