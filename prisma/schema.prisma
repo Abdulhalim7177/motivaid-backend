@@ -1,0 +1,395 @@
+// MotivAid database schema.
+//
+// Derived from Motivaid-App's Supabase migrations and its local SQLite schema.
+// Field names are camelCase in TypeScript and snake_case in Postgres (@map), so the
+// sync API can speak the same snake_case rows the mobile app stores in SQLite.
+//
+// Clinical rows (maternal profiles, cases, interventions, vitals, checks, training
+// records) use ids generated on the device (UUID v4), so records created offline keep
+// their identity when they sync. Synced tables carry `updatedAt` for last-write-wins
+// and `deletedAt` so deletions can sync too.
+
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "esm"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum UserRole {
+  midwife
+  supervisor
+  admin
+}
+
+model User {
+  id                           String    @id @default(uuid(7)) @db.Uuid
+  email                        String    @unique
+  passwordHash                 String?   @map("password_hash")
+  fullName                     String    @map("full_name")
+  phone                        String?
+  role                         UserRole  @default(midwife)
+  professionalRole             String?   @map("professional_role")
+  yearsOfExperience            Int?      @map("years_of_experience")
+  facilityLocation             String?   @map("facility_location")
+  currentTrainingStage         String    @default("Beginner") @map("current_training_stage")
+  trainingCompletionPercentage Int       @default(0) @map("training_completion_percentage")
+  avatarUrl                    String?   @map("avatar_url")
+  bio                          String?
+  isActive                     Boolean   @default(true) @map("is_active")
+  voiceEnabled                 Boolean   @default(true) @map("voice_enabled")
+  voiceLanguage                String    @default("en-US") @map("voice_language")
+  voiceSpeed                   Float     @default(1.0) @map("voice_speed")
+  lastLoginAt                  DateTime? @map("last_login_at") @db.Timestamptz(3)
+  createdAt                    DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt                    DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+
+  maternalProfiles     MaternalProfile[]
+  pphCases             PphCase[]
+  interventions        Intervention[]
+  vitalSigns           VitalSign[]
+  identificationChecks IdentificationCheck[]
+  trainingProgress     TrainingProgress[]
+  trainingAssessments  TrainingAssessment[]
+  certificates         Certificate[]
+  auditLogs            AuditLog[]
+
+  @@map("users")
+}
+
+// ---------------------------------------------------------------------------
+// Authentication state (stores for @nestjs/authentication)
+//
+// No foreign keys to users: the package's store contract keys rows by an opaque
+// user id, and these rows are revoked by user id (sign-out everywhere), never
+// joined. Expired rows are pruned as new ones are written.
+// ---------------------------------------------------------------------------
+
+model AuthSession {
+  id           String   @id // SHA-256 of the cookie token
+  userId       String   @map("user_id")
+  createdAt    DateTime @map("created_at") @db.Timestamptz(3)
+  expiresAt    DateTime @map("expires_at") @db.Timestamptz(3)
+  lastActiveAt DateTime @map("last_active_at") @db.Timestamptz(3)
+  mfa          Json?
+  metadata     Json?
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("auth_sessions")
+}
+
+model AuthRefreshToken {
+  id              String    @id // SHA-256 of the token
+  familyId        String    @map("family_id")
+  userId          String    @map("user_id")
+  createdAt       DateTime  @map("created_at") @db.Timestamptz(3)
+  expiresAt       DateTime  @map("expires_at") @db.Timestamptz(3)
+  familyExpiresAt DateTime  @map("family_expires_at") @db.Timestamptz(3)
+  usedAt          DateTime? @map("used_at") @db.Timestamptz(3)
+  claims          Json?
+
+  @@index([familyId])
+  @@index([userId])
+  @@index([familyExpiresAt])
+  @@map("auth_refresh_tokens")
+}
+
+// A revoked family stays revoked even for tokens saved after the revocation.
+model AuthRevokedFamily {
+  familyId  String   @id @map("family_id")
+  revokedAt DateTime @default(now()) @map("revoked_at") @db.Timestamptz(3)
+
+  @@map("auth_revoked_families")
+}
+
+model AuthEmailToken {
+  id          String   @id // SHA-256 of the token
+  purpose     String
+  userId      String   @map("user_id")
+  email       String
+  fingerprint String?
+  createdAt   DateTime @map("created_at") @db.Timestamptz(3)
+  expiresAt   DateTime @map("expires_at") @db.Timestamptz(3)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+  @@map("auth_email_tokens")
+}
+
+// ---------------------------------------------------------------------------
+// Clinical data
+// ---------------------------------------------------------------------------
+
+model MaternalProfile {
+  id                   String    @id @db.Uuid
+  patientId            String?   @map("patient_id")
+  patientName          String?   @map("patient_name")
+  age                  Int?
+  parity               Int?
+  gestationalAge       Int?      @map("gestational_age")
+  hasAnemia            Boolean   @default(false) @map("has_anemia")
+  hasPphHistory        Boolean   @default(false) @map("has_pph_history")
+  hasMultiplePregnancy Boolean   @default(false) @map("has_multiple_pregnancy")
+  hasPlacentaPrevia    Boolean   @default(false) @map("has_placenta_previa")
+  hasHypertension      Boolean   @default(false) @map("has_hypertension")
+  hasProlongedLabor    Boolean   @default(false) @map("has_prolonged_labor")
+  otherRiskFactors     Json      @default("[]") @map("other_risk_factors")
+  riskLevel            String?   @map("risk_level")
+  riskScore            Int?      @map("risk_score")
+  createdById          String    @map("created_by") @db.Uuid
+  createdAt            DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt            DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt            DateTime? @map("deleted_at") @db.Timestamptz(3)
+  serverUpdatedAt      DateTime  @default(now()) @updatedAt @map("server_updated_at") @db.Timestamptz(3)
+
+  createdBy User      @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  pphCases  PphCase[]
+
+  @@index([createdById, serverUpdatedAt])
+  @@map("maternal_profiles")
+}
+
+model PphCase {
+  id                      String    @id @db.Uuid
+  maternalProfileId       String?   @map("maternal_profile_id") @db.Uuid
+  midwifeId               String    @map("midwife_id") @db.Uuid
+  caseNumber              String?   @map("case_number")
+  deliveryTime            DateTime? @map("delivery_time") @db.Timestamptz(3)
+  pphDetectedTime         DateTime? @map("pph_detected_time") @db.Timestamptz(3)
+  status                  String    @default("prevention")
+  phase                   String    @default("emotive")
+  bloodLossMl             Int       @default(0) @map("blood_loss_ml")
+  shockIndex              Float?    @map("shock_index")
+  outcome                 String?
+  emotiveCompleted        Boolean   @default(false) @map("emotive_completed")
+  pphDetected             Boolean   @default(false) @map("pph_detected")
+  causeTone               Boolean   @default(false) @map("cause_tone")
+  causeTrauma             Boolean   @default(false) @map("cause_trauma")
+  causeTissue             Boolean   @default(false) @map("cause_tissue")
+  causeThrombin           Boolean   @default(false) @map("cause_thrombin")
+  escalated               Boolean   @default(false)
+  escalationTime          DateTime? @map("escalation_time") @db.Timestamptz(3)
+  escalationNotes         String?   @map("escalation_notes")
+  notes                   String?
+  documentationNotes      String?   @map("documentation_notes")
+  followUpRecommendations String?   @map("follow_up_recommendations")
+  lessonsLearned          String?   @map("lessons_learned")
+  referralFacility        String?   @map("referral_facility")
+  referralContact         String?   @map("referral_contact")
+  documentedBy            String?   @map("documented_by")
+  documentedAt            DateTime? @map("documented_at") @db.Timestamptz(3)
+  startedAt               DateTime? @map("started_at") @db.Timestamptz(3)
+  endedAt                 DateTime? @map("ended_at") @db.Timestamptz(3)
+  monitoringStartedAt     DateTime? @map("monitoring_started_at") @db.Timestamptz(3)
+  monitoringEndedAt       DateTime? @map("monitoring_ended_at") @db.Timestamptz(3)
+  lastCheckTime           DateTime? @map("last_check_time") @db.Timestamptz(3)
+  checkCount              Int       @default(0) @map("check_count")
+  createdAt               DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt               DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt               DateTime? @map("deleted_at") @db.Timestamptz(3)
+  serverUpdatedAt         DateTime  @default(now()) @updatedAt @map("server_updated_at") @db.Timestamptz(3)
+
+  midwife              User                  @relation(fields: [midwifeId], references: [id], onDelete: Cascade)
+  maternalProfile      MaternalProfile?      @relation(fields: [maternalProfileId], references: [id], onDelete: SetNull)
+  interventions        Intervention[]
+  vitalSigns           VitalSign[]
+  identificationChecks IdentificationCheck[]
+
+  @@index([midwifeId, serverUpdatedAt])
+  @@index([status])
+  @@map("pph_cases")
+}
+
+model Intervention {
+  id              String    @id @db.Uuid
+  pphCaseId       String    @map("pph_case_id") @db.Uuid
+  type            String?
+  name            String?
+  category        String?
+  performedAt     DateTime? @map("performed_at") @db.Timestamptz(3)
+  performedById   String    @map("performed_by") @db.Uuid
+  dosage          String?
+  route           String?
+  response        String?
+  notes           String?
+  isCompleted     Boolean   @default(true) @map("is_completed")
+  orderSequence   Int?      @map("order_sequence")
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  serverUpdatedAt DateTime  @default(now()) @updatedAt @map("server_updated_at") @db.Timestamptz(3)
+
+  pphCase     PphCase @relation(fields: [pphCaseId], references: [id], onDelete: Cascade)
+  performedBy User    @relation(fields: [performedById], references: [id], onDelete: Cascade)
+
+  @@index([pphCaseId])
+  @@index([performedById, serverUpdatedAt])
+  @@map("interventions")
+}
+
+model VitalSign {
+  id                String    @id @db.Uuid
+  pphCaseId         String    @map("pph_case_id") @db.Uuid
+  heartRate         Int?      @map("heart_rate")
+  systolicBp        Int?      @map("systolic_bp")
+  diastolicBp       Int?      @map("diastolic_bp")
+  shockIndex        Float?    @map("shock_index")
+  temperature       Float?
+  respiratoryRate   Int?      @map("respiratory_rate")
+  spo2              Int?
+  bloodLossMl       Int?      @map("blood_loss_ml")
+  bloodLossMethod   String?   @map("blood_loss_method") // 'manual' | 'ai_camera' | ...
+  bloodLossImageUri String?   @map("blood_loss_image_uri")
+  recordedAt        DateTime? @map("recorded_at") @db.Timestamptz(3)
+  recordedById      String    @map("recorded_by") @db.Uuid
+  updatedAt         DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt         DateTime? @map("deleted_at") @db.Timestamptz(3)
+  serverUpdatedAt   DateTime  @default(now()) @updatedAt @map("server_updated_at") @db.Timestamptz(3)
+
+  pphCase    PphCase @relation(fields: [pphCaseId], references: [id], onDelete: Cascade)
+  recordedBy User    @relation(fields: [recordedById], references: [id], onDelete: Cascade)
+
+  @@index([pphCaseId])
+  @@index([recordedById, serverUpdatedAt])
+  @@map("vital_signs")
+}
+
+model IdentificationCheck {
+  id                  String    @id @db.Uuid
+  pphCaseId           String    @map("pph_case_id") @db.Uuid
+  checkNumber         Int       @map("check_number")
+  checkTime           DateTime  @map("check_time") @db.Timestamptz(3)
+  bloodLossThisCheck  Int       @map("blood_loss_this_check")
+  cumulativeBloodLoss Int       @map("cumulative_blood_loss")
+  pphDetected         Boolean   @default(false) @map("pph_detected")
+  heartRate           Int?      @map("heart_rate")
+  systolicBp          Int?      @map("systolic_bp")
+  diastolicBp         Int?      @map("diastolic_bp")
+  shockIndex          Float?    @map("shock_index")
+  temperature         Float?
+  respiratoryRate     Int?      @map("respiratory_rate")
+  spo2                Int?
+  notes               String?
+  recordedById        String    @map("recorded_by") @db.Uuid
+  createdAt           DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt           DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt           DateTime? @map("deleted_at") @db.Timestamptz(3)
+  serverUpdatedAt     DateTime  @default(now()) @updatedAt @map("server_updated_at") @db.Timestamptz(3)
+
+  pphCase    PphCase @relation(fields: [pphCaseId], references: [id], onDelete: Cascade)
+  recordedBy User    @relation(fields: [recordedById], references: [id], onDelete: Cascade)
+
+  @@index([pphCaseId, checkNumber])
+  @@index([recordedById, serverUpdatedAt])
+  @@map("identification_checks")
+}
+
+// ---------------------------------------------------------------------------
+// Training
+// ---------------------------------------------------------------------------
+
+model TrainingContent {
+  id            String    @id @default(uuid()) @db.Uuid
+  title         String    @unique
+  description   String?
+  contentType   String    @map("content_type") // 'text' | 'video' | 'quiz' | 'scenario'
+  stage         String // 'Beginner' | 'Intermediate' | 'Advanced'
+  moduleType    String    @map("module_type")
+  contentData   Json      @map("content_data")
+  requiredStage String?   @map("required_stage")
+  sequenceOrder Int       @map("sequence_order")
+  createdAt     DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt     DateTime  @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(3)
+  deletedAt     DateTime? @map("deleted_at") @db.Timestamptz(3)
+
+  progress    TrainingProgress[]
+  assessments TrainingAssessment[]
+
+  @@index([stage, sequenceOrder])
+  @@index([updatedAt])
+  @@map("training_content")
+}
+
+model TrainingProgress {
+  id               String    @id @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  contentId        String    @map("content_id") @db.Uuid
+  status           String    @default("Not Started")
+  timeSpentSeconds Int       @default(0) @map("time_spent_seconds")
+  lastAccessedAt   DateTime? @map("last_accessed_at") @db.Timestamptz(3)
+  completedAt      DateTime? @map("completed_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
+  serverUpdatedAt  DateTime  @default(now()) @updatedAt @map("server_updated_at") @db.Timestamptz(3)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content TrainingContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, contentId])
+  @@index([userId, serverUpdatedAt])
+  @@map("training_progress")
+}
+
+model TrainingAssessment {
+  id               String    @id @db.Uuid
+  userId           String    @map("user_id") @db.Uuid
+  contentId        String    @map("content_id") @db.Uuid
+  score            Float
+  isPassed         Boolean   @map("is_passed")
+  attemptNumber    Int       @map("attempt_number")
+  timeTakenSeconds Int?      @map("time_taken_seconds")
+  assessmentData   Json?     @map("assessment_data")
+  createdAt        DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt        DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt        DateTime? @map("deleted_at") @db.Timestamptz(3)
+  serverUpdatedAt  DateTime  @default(now()) @updatedAt @map("server_updated_at") @db.Timestamptz(3)
+
+  user    User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  content TrainingContent @relation(fields: [contentId], references: [id], onDelete: Cascade)
+
+  @@index([userId, serverUpdatedAt])
+  @@map("training_assessments")
+}
+
+model Certificate {
+  id              String    @id @db.Uuid
+  userId          String    @map("user_id") @db.Uuid
+  certificateType String    @map("certificate_type")
+  issueDate       DateTime  @map("issue_date") @db.Timestamptz(3)
+  score           Float?
+  certificateUrl  String?   @map("certificate_url")
+  identifier      String    @unique
+  createdAt       DateTime  @default(now()) @map("created_at") @db.Timestamptz(3)
+  updatedAt       DateTime  @default(now()) @map("updated_at") @db.Timestamptz(3)
+  deletedAt       DateTime? @map("deleted_at") @db.Timestamptz(3)
+  serverUpdatedAt DateTime  @default(now()) @updatedAt @map("server_updated_at") @db.Timestamptz(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, certificateType])
+  @@index([userId, serverUpdatedAt])
+  @@map("certificates")
+}
+
+// ---------------------------------------------------------------------------
+// Audit
+// ---------------------------------------------------------------------------
+
+model AuditLog {
+  id        String   @id @default(uuid(7)) @db.Uuid
+  userId    String?  @map("user_id") @db.Uuid
+  action    String
+  tableName String?  @map("table_name")
+  recordId  String?  @map("record_id")
+  details   Json?
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(3)
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("audit_logs")
+}

@@ -1,0 +1,28 @@
+# dependencies
+node_modules
+
+# build output
+/dist
+/coverage
+*.tsbuildinfo
+
+# Keep environment variables out of version control
+.env
+.env.*
+!.env.example
+
+# Generated Prisma client (npm install runs prisma generate)
+/src/generated/prisma
+
+# Local embedded Postgres data
+/.pgdata
+
+# Agent skills installed locally (npx @nestjs/skills add)
+/.agents
+/.claude
+/skills-lock.json
+/.windsurf
+
+# OS / editor
+.DS_Store
+*.log

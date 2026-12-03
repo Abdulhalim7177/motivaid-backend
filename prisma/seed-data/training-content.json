@@ -1,0 +1,171 @@
+[
+  {
+    "title": "Advanced Crisis Management",
+    "description": "Protocols for managing refractory PPH and surgical preparation.",
+    "content_type": "text",
+    "stage": "Advanced",
+    "module_type": "Escalation",
+    "content_data": {
+      "text": "When first-line E-MOTIVE interventions fail, the case is considered refractory PPH. Advanced management includes: B-Lynch sutures, Uterine artery ligation, or hysterectomy as a life-saving measure. Preparation for surgery involves cross-matching 4 units of blood and ensuring a senior surgical team is present."
+    },
+    "required_stage": null,
+    "sequence_order": 1
+  },
+  {
+    "title": "Advanced Escalation Scenario",
+    "description": "Manage a complex case requiring immediate escalation and surgical preparation.",
+    "content_type": "scenario",
+    "stage": "Advanced",
+    "module_type": "Escalation",
+    "content_data": {
+      "definition": {
+        "id": "s2",
+        "title": "Refractory PPH Escalation",
+        "initial_state": {
+          "heart_rate": 130,
+          "shock_index": 1.62,
+          "systolic_bp": 80,
+          "diastolic_bp": 45,
+          "is_conscious": false,
+          "blood_loss_ml": 1200
+        },
+        "critical_time_limit": 90,
+        "target_interventions": [
+          "escalate",
+          "txa",
+          "iv_fluids"
+        ]
+      }
+    },
+    "required_stage": null,
+    "sequence_order": 2
+  },
+  {
+    "title": "Introduction to E-MOTIVE",
+    "description": "Learn the foundational 7 steps of the WHO PPH bundle.",
+    "content_type": "text",
+    "stage": "Beginner",
+    "module_type": "E-MOTIVE_Steps",
+    "content_data": {
+      "text": "The E-MOTIVE bundle consists of: Early detection, Massage, Oxytocics, Tranexamic Acid, IV Fluids, Examination, and Escalation. This bundle is designed to be implemented simultaneously to ensure rapid response to PPH. Early detection involves using calibrated drapes to accurately measure blood loss. Massage should be started immediately if the uterus is soft."
+    },
+    "required_stage": null,
+    "sequence_order": 1
+  },
+  {
+    "title": "The 4Ts Framework",
+    "description": "Learn to identify the four main causes of postpartum hemorrhage.",
+    "content_type": "text",
+    "stage": "Beginner",
+    "module_type": "4Ts_Framework",
+    "content_data": {
+      "text": "PPH causes are categorized by the 4Ts: Tone (Uterine atony), Trauma (Lacerations), Tissue (Retained products), and Thrombin (Coagulation disorders). Tone is responsible for 70% of PPH cases. Trauma involves checks for cervical, vaginal, or perineal tears. Tissue involves checking the placenta and membranes for completeness. Thrombin involves assessing for clotting disorders."
+    },
+    "required_stage": null,
+    "sequence_order": 2
+  },
+  {
+    "title": "Uterine Massage Technique",
+    "description": "Visual guide and clinical rationale for uterine massage.",
+    "content_type": "video",
+    "stage": "Beginner",
+    "module_type": "MOTIVE_Steps",
+    "content_data": {
+      "text": "Uterine massage is a critical first-line intervention for atonic PPH. It helps stimulate uterine contractions to compress blood vessels. The technique involves placing one hand on the fundus and performing firm circular motions. This should continue until the uterus feels firm and contracted.",
+      "video_url": "https://example.com/massage-demo.mp4"
+    },
+    "required_stage": null,
+    "sequence_order": 3
+  },
+  {
+    "title": "E-MOTIVE Basics Quiz",
+    "description": "Test your knowledge on the 7 steps of PPH management.",
+    "content_type": "quiz",
+    "stage": "Intermediate",
+    "module_type": "E-MOTIVE_Steps",
+    "content_data": {
+      "questions": [
+        {
+          "id": "q1",
+          "options": [
+            "Emergency",
+            "Early Detection",
+            "Examination",
+            "Escalation"
+          ],
+          "question": "What does the \"E\" in E-MOTIVE stand for?",
+          "explanation": "\"E\" stands for Early Detection of PPH through visual estimation or calibrated drapes.",
+          "correctIndex": 1
+        },
+        {
+          "id": "q2",
+          "options": [
+            "Only after massage fails",
+            "Within 3 hours of birth for PPH",
+            "After 2 liters of IV fluids",
+            "Only in surgical cases"
+          ],
+          "question": "When should Tranexamic Acid (TXA) be administered?",
+          "explanation": "TXA should be given within 3 hours of birth to be most effective.",
+          "correctIndex": 1
+        },
+        {
+          "id": "q3",
+          "options": [
+            "Misoprostol",
+            "Ergometrine",
+            "Oxytocin",
+            "Carboprost"
+          ],
+          "question": "What is the first-line oxytocic recommended by WHO?",
+          "explanation": "Oxytocin (10 IU IM or IV) is the gold standard for PPH prevention and management.",
+          "correctIndex": 2
+        },
+        {
+          "id": "q4",
+          "options": [
+            "Trauma",
+            "Tissue",
+            "Thrombin",
+            "Tone"
+          ],
+          "question": "Which of the 4Ts is responsible for the majority of PPH cases?",
+          "explanation": "Uterine Tone (Atony) causes approximately 70% of PPH cases.",
+          "correctIndex": 3
+        }
+      ]
+    },
+    "required_stage": null,
+    "sequence_order": 1
+  },
+  {
+    "title": "Atonic PPH Simulation",
+    "description": "Manage a rapidly deteriorating patient experiencing primary PPH due to uterine atony.",
+    "content_type": "scenario",
+    "stage": "Intermediate",
+    "module_type": "E-MOTIVE_Steps",
+    "content_data": {
+      "definition": {
+        "id": "s1",
+        "title": "Atonic PPH Simulation",
+        "initial_state": {
+          "heart_rate": 110,
+          "shock_index": 1.15,
+          "systolic_bp": 95,
+          "diastolic_bp": 60,
+          "is_conscious": true,
+          "blood_loss_ml": 550
+        },
+        "critical_time_limit": 120,
+        "target_interventions": [
+          "massage",
+          "oxytocin",
+          "txa",
+          "iv_fluids"
+        ]
+      }
+    },
+    "required_stage": null,
+    "sequence_order": 2
+  }
+]

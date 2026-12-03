@@ -1,0 +1,30 @@
+import { z } from 'zod';
+
+/** Environment variables, validated at startup: a missing or bad value stops the app at boot. */
+const duration = z.string().regex(/^\d+(ms|s|m|h|d)$/, 'Use a duration like 15m, 30d');
+
+export const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  PORT: z.coerce.number().int().positive().default(3000),
+  DATABASE_URL: z.string().min(1),
+  // HS256 needs at least 32 bytes; @nestjs/authentication refuses shorter keys.
+  JWT_ACCESS_SECRET: z.string().min(32, 'JWT_ACCESS_SECRET must be at least 32 bytes (openssl rand -base64 48)'),
+  ACCESS_TOKEN_TTL: duration.default('15m'),
+  REFRESH_TOKEN_TTL: duration.default('30d'),
+  REFRESH_TOKEN_ABSOLUTE_TTL: duration.default('90d'),
+  CORS_ORIGINS: z
+    .string()
+    .default('')
+    .transform((value) =>
+      value
+        .split(',')
+        .map((origin) => origin.trim())
+        .filter(Boolean),
+    ),
+  // The page reset emails link to; this API serves it at /reset-password.
+  PASSWORD_RESET_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000/reset-password'),
+  THROTTLE_LIMIT: z.coerce.number().int().positive().default(300),
+  SYNC_BODY_LIMIT: z.string().default('5mb'),
+});
+
+export type Env = z.infer<typeof envSchema>;
