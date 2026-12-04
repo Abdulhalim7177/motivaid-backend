@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { Prisma } from '../generated/prisma/client.js';
 import { AuditService } from '../audit/audit.service.js';
 import { PrismaService } from '../prisma/prisma.service.js';
+import { checkImageReference } from '../uploads/image-keys.js';
 import { GradingError, gradeAssessment } from '../training/assessment-grading.js';
 import { toTrainingContentResponse } from '../training/training.mapper.js';
 import { toProfileResponse } from '../users/user.types.js';
@@ -142,6 +143,10 @@ export class SyncService {
       if (!found) return this.result(change, 'rejected', 'parent_missing', `${parent.column} ${parentId}`);
     }
 
+    if (spec.table === 'vital_signs') {
+      const problem = checkImageReference(row.blood_loss_image_uri, userId);
+      if (problem) return this.result(change, 'rejected', 'invalid', problem);
+    }
     if (spec.table === 'training_assessments') return this.applyAssessment(userId, spec, change, row);
 
     // The server owns ownership: whatever the app sent, the row belongs to the caller.

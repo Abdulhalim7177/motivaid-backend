@@ -28,8 +28,17 @@ export const envSchema = z.object({
   SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
   RESEND_API_KEY: z.string().min(1).optional(),
   MAIL_FROM: z.string().min(3).default('MotivAid <no-reply@motivaid.local>'),
+  // Where blood-loss photos are stored. `local` (a folder, development only) or `s3`
+  // (AWS S3 or an S3-compatible bucket such as AWS Lightsail object storage; credentials
+  // come from AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY).
+  STORAGE_DRIVER: z.enum(['local', 's3']).default('local'),
+  STORAGE_LOCAL_ROOT: z.string().default('.storage'),
+  S3_BUCKET: z.string().min(3).optional(),
+  S3_REGION: z.string().min(1).optional(),
+  S3_ENDPOINT: z.url().optional(),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(300),
   SYNC_BODY_LIMIT: z.string().default('5mb'),
 });
 
 export type Env = z.infer<typeof envSchema>;
+

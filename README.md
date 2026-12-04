@@ -58,6 +58,8 @@ npm run start:dev           # http://localhost:3000, API docs at http://localhos
 | GET | `/training/content?stage=` | bearer | Training content |
 | GET | `/training/content/:id` | bearer | One item |
 | POST | `/training/progression` | bearer | Re-evaluates the caller's training from synced progress and assessments: advances the stage, sets the completion percentage, issues certificates |
+| POST | `/uploads/blood-loss` | bearer | Upload a blood-loss photo (multipart field `image`, JPEG/PNG/WebP/HEIC/AVIF, max 8 MB; the type is detected from the bytes). Returns `ref` to store in `vital_signs.blood_loss_image_uri` |
+| GET | `/uploads/blood-loss/:ownerId/:file` | bearer | The photo, for its owner, an admin, or a supervisor of the owner's facility |
 | GET | `/supervisor/summary` | bearer, supervisor/admin | Case counts and per-midwife workload. Supervisors see their own facility (admin-assigned `facility_id`); admins see all |
 | GET | `/supervisor/cases?status=active\|closed&limit=&cursor=` | bearer, supervisor/admin | Cases in scope with midwife and patient summary, paged by `next_cursor` |
 | POST | `/sync/push` | bearer | Up to 500 queued changes, a status for each |
@@ -133,10 +135,24 @@ Production checklist:
 - **Health:** `/health` (liveness) and `/ready` (database reachable). Swagger (`/docs`) is off in production.
 - **The app:** set `EXPO_PUBLIC_API_URL` in the `preview` and `production` profiles of the app's `eas.json` (currently a placeholder).
 
+### AWS Lightsail
+
+A setup that fits Lightsail's building blocks:
+
+1. **Database:** a Lightsail managed database, PostgreSQL 17. Use its endpoint in `DATABASE_URL` with `?sslmode=require`. Keep it in the same region and turn off public mode.
+2. **Photos:** a Lightsail bucket (S3-compatible). Create an access key for it under *Permissions*, then set `STORAGE_DRIVER=s3`, `S3_BUCKET`, `S3_REGION` (the bucket's region, e.g. `eu-west-2`), `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY`. Keep the bucket private: the API serves photos itself after its access check.
+3. **API:** a Lightsail container service (Micro is enough to start):
+   ```bash
+   docker build -t motivaid-api .
+   aws lightsail push-container-image --service-name motivaid-api --label api --image motivaid-api
+   ```
+   Then create a deployment with that image, container port `3000`, the environment variables above (plus `JWT_ACCESS_SECRET`, `PASSWORD_RESET_URL=https://<public domain>/reset-password`, `NODE_ENV=production`), and a public endpoint with health-check path `/health`. Lightsail terminates HTTPS on the service URL; attach a custom domain and certificate when you have one.
+   (Alternative: a Lightsail instance running `docker compose`, with Caddy in front for HTTPS.)
+4. **The app:** put the HTTPS URL in `EXPO_PUBLIC_API_URL` in the `preview` and `production` profiles of the app's `eas.json`.
+
 CI (`.github/workflows/ci.yml`) runs the type check, lint, unit and e2e tests (against a Postgres service) and the build.
 
 ## Not done yet
 
 - **Supervisor web dashboard.** The API (`/supervisor/*`) is in place; the web front end is not built.
-- **AI photo upload.** Estimation photos stay on the device; only the local file path syncs.
 - **Hosting.** Where it runs (VPS, Railway/Render, AWS…) is still to be chosen; the image is ready for any of them.

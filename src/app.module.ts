@@ -4,6 +4,9 @@ import { AuthenticationModule, type Duration } from '@nestjs/authentication';
 import { MailModule } from '@nestjs/mail';
 import { AuthorizationModule } from '@nestjs/authorization';
 import { SupervisorModule } from './supervisor/supervisor.module.js';
+import { StorageModule } from '@nestjs/storage';
+import { createStorageOptions } from './uploads/storage.config.js';
+import { UploadsModule } from './uploads/uploads.module.js';
 import { createMailTransport } from './mail/mail.config.js';
 import { AuthModule } from './auth/auth.module.js';
 import { RateLimitModule } from './common/rate-limit.module.js';
@@ -43,6 +46,7 @@ import { UsersModule } from './users/users.module.js';
         from: config.getOrThrow<string>('MAIL_FROM'),
       }),
     }),
+    StorageModule.forRootAsync({ inject: [ConfigService], useFactory: createStorageOptions }),
     RateLimitModule, // after AuthenticationModule, so limits are per user
     HealthModule,
     AuthModule,
@@ -50,6 +54,7 @@ import { UsersModule } from './users/users.module.js';
     TrainingModule,
     SyncModule,
     SupervisorModule,
+    UploadsModule,
   ],
 })
 export class AppModule {}
