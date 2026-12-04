@@ -58,7 +58,7 @@ npm run start:dev           # http://localhost:3000, API docs at http://localhos
 | GET | `/training/content?stage=` | bearer | Training content |
 | GET | `/training/content/:id` | bearer | One item |
 | POST | `/training/progression` | bearer | Re-evaluates the caller's training from synced progress and assessments: advances the stage, sets the completion percentage, issues certificates |
-| GET | `/supervisor/summary` | bearer, supervisor/admin | Case counts and per-midwife workload. Supervisors see their own facility (same `facility_location`); admins see all |
+| GET | `/supervisor/summary` | bearer, supervisor/admin | Case counts and per-midwife workload. Supervisors see their own facility (admin-assigned `facility_id`); admins see all |
 | GET | `/supervisor/cases?status=active\|closed&limit=&cursor=` | bearer, supervisor/admin | Cases in scope with midwife and patient summary, paged by `next_cursor` |
 | POST | `/sync/push` | bearer | Up to 500 queued changes, a status for each |
 | GET | `/sync/pull?since=` | bearer | Changed rows per table |
@@ -92,10 +92,11 @@ Tables: `maternal_profiles`, `pph_cases`, `interventions`, `vital_signs`, `ident
 Accounts are midwives when they register. There is no admin UI yet; grant a role with:
 
 ```bash
-npm run user:role -- nurse@example.com supervisor   # or admin, or midwife
+npm run user:role -- sup@example.com supervisor --facility clinic-one
+npm run user:role -- nurse@example.com midwife --facility clinic-one
 ```
 
-A supervisor with no `facility_location` sees no cases.
+Supervision is scoped by `facility_id`, which only this command sets. It is not the free-text `facility_location` that users edit on their profile. A supervisor with no facility sees no cases.
 
 ## Configuration
 

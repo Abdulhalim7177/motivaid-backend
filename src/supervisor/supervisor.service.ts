@@ -16,8 +16,11 @@ export interface CaseListQuery {
 
 /**
  * Read-only views across midwives for supervision. A supervisor sees the
- * midwives of their own facility (same facility_location, case-insensitive);
- * an admin sees everyone. Nothing here writes.
+ * midwives of their own facility; an admin sees everyone. Nothing here writes.
+ *
+ * Facility membership is `facility_id`, which only an admin sets (npm run
+ * user:role). It is not `facility_location`: users edit that label themselves,
+ * so scoping by it would let a supervisor read any facility by renaming theirs.
  */
 @Injectable()
 export class SupervisorService {
@@ -26,15 +29,15 @@ export class SupervisorService {
   /** The midwives whose cases the caller may see, or null for "everyone" (admin). */
   private async scope(caller: AuthUser): Promise<{ facility: string | null; where: Prisma.PphCaseWhereInput }> {
     if (caller.role === 'admin') return { facility: null, where: { deletedAt: null } };
-    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: caller.id }, select: { facilityLocation: true } });
-    const facility = me.facilityLocation?.trim() || null;
+    const me = await this.prisma.user.findUniqueOrThrow({ where: { id: caller.id }, select: { facilityId: true } });
+    const facility = me.facilityId;
     if (!facility) {
       // No facility on the profile: nothing to supervise yet (never "everything").
       return { facility: null, where: { id: { in: [] } } };
     }
     return {
       facility,
-      where: { deletedAt: null, midwife: { facilityLocation: { equals: facility, mode: 'insensitive' }, isActive: true } },
+      where: { deletedAt: null, midwife: { facilityId: facility, isActive: true } },
     };
   }
 

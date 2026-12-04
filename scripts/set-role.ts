@@ -1,7 +1,10 @@
 /**
- * Sets a user's role (there is no admin UI yet).
- *   npm run user:role -- nurse@example.com supervisor
- * Roles: midwife (default), supervisor (sees their facility's cases), admin (sees all).
+ * Sets a user's role and facility (there is no admin UI yet).
+ *   npm run user:role -- nurse@example.com supervisor --facility clinic-one
+ *   npm run user:role -- midwife@example.com midwife --facility clinic-one
+ * Roles: midwife (default), supervisor (sees the cases of midwives with the same
+ * facility), admin (sees all). The facility id is any stable key you choose;
+ * users can't change it (unlike their free-text facility_location).
  */
 import { PrismaPg } from '@prisma/adapter-pg';
 import { PrismaClient } from '../src/generated/prisma/client.js';
@@ -12,7 +15,14 @@ try {
   // Use the real environment.
 }
 
-const [email, role] = process.argv.slice(2);
+const args = process.argv.slice(2);
+const facilityFlag = args.indexOf('--facility');
+const facilityId = facilityFlag === -1 ? undefined : args[facilityFlag + 1]?.trim();
+if (facilityFlag !== -1 && !facilityId) {
+  console.error('--facility needs a value');
+  process.exit(1);
+}
+const [email, role] = args.filter((_, i) => facilityFlag === -1 || (i !== facilityFlag && i !== facilityFlag + 1));
 const roles = ['midwife', 'supervisor', 'admin'] as const;
 if (!email || !roles.includes(role as (typeof roles)[number])) {
   console.error(`Usage: npm run user:role -- <email> <${roles.join('|')}>`);
@@ -23,12 +33,12 @@ const prisma = new PrismaClient({ adapter: new PrismaPg({ connectionString: proc
 try {
   const user = await prisma.user.update({
     where: { email: email.trim().toLowerCase() },
-    data: { role: role as (typeof roles)[number] },
-    select: { email: true, role: true, facilityLocation: true },
+    data: { role: role as (typeof roles)[number], ...(facilityId !== undefined && { facilityId }) },
+    select: { email: true, role: true, facilityId: true },
   });
-  console.log(`${user.email} is now ${user.role}${user.facilityLocation ? ` (facility: ${user.facilityLocation})` : ''}.`);
-  if (user.role === 'supervisor' && !user.facilityLocation) {
-    console.warn('This supervisor has no facility_location, so they will see no cases until one is set.');
+  console.log(`${user.email} is now ${user.role}${user.facilityId ? ` (facility: ${user.facilityId})` : ''}.`);
+  if (user.role === 'supervisor' && !user.facilityId) {
+    console.warn('This supervisor has no facility, so they see no cases until one is set with --facility.');
   }
 } catch (error) {
   console.error((error as { code?: string }).code === 'P2025' ? `No user with email ${email}` : error);

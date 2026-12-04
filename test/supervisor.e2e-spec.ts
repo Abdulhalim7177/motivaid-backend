@@ -7,12 +7,13 @@ let t: TestApp;
 const server = () => t.app.getHttpServer();
 const auth = (token: string) => ({ authorization: `Bearer ${token}` });
 
+/** `facility` is the admin-assigned facility id (what npm run user:role --facility sets). */
 async function account(email: string, facility: string | null, role?: 'supervisor' | 'admin') {
   const res = await request(server())
     .post('/auth/register')
-    .send({ email, password: 'supervisor-pass-1', full_name: email.split('@')[0], ...(facility && { facility_location: facility }) })
+    .send({ email, password: 'supervisor-pass-1', full_name: email.split('@')[0] })
     .expect(201);
-  if (role) await t.app.get(PrismaService).user.update({ where: { id: res.body.user.id }, data: { role } });
+  await t.app.get(PrismaService).user.update({ where: { id: res.body.user.id }, data: { facilityId: facility, ...(role && { role }) } });
   return { id: res.body.user.id as string, token: res.body.access_token as string };
 }
 
@@ -39,9 +40,9 @@ let admin: { id: string; token: string };
 
 beforeAll(async () => {
   t = await createTestApp('supervisor');
-  midwifeA = await account('a@clinic-one.test', 'Clinic One');
-  midwifeB = await account('b@clinic-two.test', 'Clinic Two');
-  supervisor = await account('sup@clinic-one.test', 'clinic one', 'supervisor'); // case-insensitive match
+  midwifeA = await account('a@clinic-one.test', 'clinic-one');
+  midwifeB = await account('b@clinic-two.test', 'clinic-two');
+  supervisor = await account('sup@clinic-one.test', 'clinic-one', 'supervisor');
   admin = await account('admin@motivaid.test', null, 'admin');
 
   await addCase(midwifeA.token, { risk: 'high' });
@@ -59,7 +60,7 @@ describe('supervisor API', () => {
 
   it("shows a supervisor only their own facility's cases", async () => {
     const summary = (await request(server()).get('/supervisor/summary').set(auth(supervisor.token)).expect(200)).body;
-    expect(summary.scope).toEqual({ facility: 'clinic one' });
+    expect(summary.scope).toEqual({ facility: 'clinic-one' });
     expect(summary.cases).toMatchObject({ total: 2, active: 1, resolved: 1, active_high_risk: 1, escalated: 0 });
     expect(summary.midwives).toEqual([{ id: midwifeA.id, full_name: 'a', cases: 2, active: 1 }]);
 
@@ -79,6 +80,19 @@ describe('supervisor API', () => {
     expect(second.next_cursor).toBeNull();
     const ids = [...first.cases, ...second.cases].map((c: { id: string }) => c.id);
     expect(new Set(ids).size).toBe(3);
+  });
+
+  it("can't be widened by editing the free-text facility on the profile", async () => {
+    await request(server()).patch('/users/me').set(auth(supervisor.token)).send({ facility_location: 'Clinic Two' }).expect(200);
+    await request(server()).patch('/users/me').set(auth(supervisor.token)).send({ facility_id: 'clinic-two' }).expect(400);
+    await request(server())
+      .post('/sync/push')
+      .set(auth(supervisor.token))
+      .send({ changes: [{ table: 'profiles', op: 'UPDATE', record_id: supervisor.id, data: { facility_id: 'clinic-two' } }] })
+      .expect(200);
+    const summary = (await request(server()).get('/supervisor/summary').set(auth(supervisor.token)).expect(200)).body;
+    expect(summary.scope).toEqual({ facility: 'clinic-one' });
+    expect(summary.cases.total).toBe(2);
   });
 
   it('shows a supervisor with no facility nothing, not everything', async () => {
