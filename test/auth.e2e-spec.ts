@@ -63,7 +63,7 @@ describe('auth', () => {
     const links: string[] = [];
     const handler = t.app.get(AppPasswordResetHandler, { strict: false });
     const original = handler.send.bind(handler);
-    handler.send = (link) => {
+    handler.send = async (link) => {
       links.push(link.url);
     };
     try {

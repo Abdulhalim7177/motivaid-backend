@@ -23,6 +23,11 @@ export const envSchema = z.object({
     ),
   // The page reset emails link to; this API serves it at /reset-password.
   PASSWORD_RESET_URL: z.url({ protocol: /^https?$/ }).default('http://localhost:3000/reset-password'),
+  // Email (password reset). Set one of SMTP_URL (smtp://user:pass@host:587, or smtps:// on 465)
+  // or RESEND_API_KEY; with neither, no email is sent (development logs the link instead).
+  SMTP_URL: z.url({ protocol: /^smtps?$/ }).optional(),
+  RESEND_API_KEY: z.string().min(1).optional(),
+  MAIL_FROM: z.string().min(3).default('MotivAid <no-reply@motivaid.local>'),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(300),
   SYNC_BODY_LIMIT: z.string().default('5mb'),
 });
