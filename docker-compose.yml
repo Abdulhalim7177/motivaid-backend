@@ -1,3 +1,5 @@
+# Local development: `docker compose up -d postgres` (or `npm run db:start` without Docker).
+# Whole stack: `docker compose --profile api up --build` (API on http://localhost:3000).
 services:
   postgres:
     image: postgres:17-alpine
@@ -13,5 +15,21 @@ services:
       test: ['CMD-SHELL', 'pg_isready -U motivaid']
       interval: 5s
       retries: 10
+
+  api:
+    profiles: [api]
+    build: .
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://motivaid:motivaid@postgres:5432/motivaid?schema=public
+      # Development values only. Production: set a random 32+ byte secret and real URLs.
+      JWT_ACCESS_SECRET: ${JWT_ACCESS_SECRET:-change-me-local-development-secret-0000}
+      PASSWORD_RESET_URL: http://localhost:3000/reset-password
+      CORS_ORIGINS: http://localhost:8081
+    ports:
+      - '3000:3000'
+
 volumes:
   pgdata:

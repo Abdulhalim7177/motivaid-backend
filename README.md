@@ -98,7 +98,29 @@ In production also set:
 - `PASSWORD_RESET_URL` to the public `https://…/reset-password`
 - `CORS_ORIGINS` for any web dashboard
 
+## Deployment
+
+The `Dockerfile` builds the API; on start the container runs `prisma migrate deploy`, then the server.
+
+```bash
+docker build -t motivaid-api .
+docker run -p 3000:3000 --env-file .env.production motivaid-api
+# or the whole stack locally:
+docker compose --profile api up --build
+```
+
+Production checklist:
+
+- **Postgres:** a managed instance (17), with `DATABASE_URL` pointing at it and TLS on (`?sslmode=require`).
+- **Secrets:** `JWT_ACCESS_SECRET` is at least 32 random bytes (`openssl rand -hex 32`). Changing it signs everyone out.
+- **HTTPS:** put the API behind a TLS-terminating proxy or load balancer. The app refuses a non-https API URL in release builds. `trust proxy` is on, so client IPs (rate limits) come from `X-Forwarded-For`.
+- **URLs:** `PASSWORD_RESET_URL=https://<api-host>/reset-password`, and `CORS_ORIGINS` only if a web client needs it (the mobile app doesn't).
+- **Health:** `/health` (liveness) and `/ready` (database reachable). Swagger (`/docs`) is off in production.
+- **The app:** set `EXPO_PUBLIC_API_URL` in the `preview` and `production` profiles of the app's `eas.json` (currently a placeholder).
+
+CI (`.github/workflows/ci.yml`) runs the type check, lint, unit and e2e tests (against a Postgres service) and the build.
+
 ## Not done yet
 
 - **Email delivery.** Password reset links are written to the server log in development. In production nothing is sent until an email provider is added.
-- **Deployment.** The Dockerfile and hosting are still to come (Phase 6 of the merge plan).
+- **Hosting.** Where it runs (VPS, Railway/Render, AWS…) is still to be chosen; the image is ready for any of them.
