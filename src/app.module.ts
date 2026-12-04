@@ -2,6 +2,8 @@ import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { AuthenticationModule, type Duration } from '@nestjs/authentication';
 import { MailModule } from '@nestjs/mail';
+import { AuthorizationModule } from '@nestjs/authorization';
+import { SupervisorModule } from './supervisor/supervisor.module.js';
 import { createMailTransport } from './mail/mail.config.js';
 import { AuthModule } from './auth/auth.module.js';
 import { RateLimitModule } from './common/rate-limit.module.js';
@@ -31,6 +33,9 @@ import { UsersModule } from './users/users.module.js';
         passwordReset: { url: config.getOrThrow<string>('PASSWORD_RESET_URL'), ttl: '1h' },
       }),
     }),
+    // After authentication (its guard sets request.user). Not global: only routes that
+    // declare @UseGuards(AuthorizationGuard) are checked; the rest stay as they were.
+    AuthorizationModule.forRoot({ globalGuard: false }),
     MailModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (config: ConfigService) => ({
@@ -44,6 +49,7 @@ import { UsersModule } from './users/users.module.js';
     UsersModule,
     TrainingModule,
     SyncModule,
+    SupervisorModule,
   ],
 })
 export class AppModule {}

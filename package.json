@@ -28,7 +28,8 @@
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
     "prisma:generate": "prisma generate",
-    "postinstall": "prisma generate"
+    "postinstall": "prisma generate",
+    "user:role": "tsx scripts/set-role.ts"
   },
   "dependencies": {
     "@nestjs/authentication": "^0.1.8",

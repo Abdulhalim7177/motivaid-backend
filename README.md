@@ -58,6 +58,8 @@ npm run start:dev           # http://localhost:3000, API docs at http://localhos
 | GET | `/training/content?stage=` | bearer | Training content |
 | GET | `/training/content/:id` | bearer | One item |
 | POST | `/training/progression` | bearer | Re-evaluates the caller's training from synced progress and assessments: advances the stage, sets the completion percentage, issues certificates |
+| GET | `/supervisor/summary` | bearer, supervisor/admin | Case counts and per-midwife workload. Supervisors see their own facility (same `facility_location`); admins see all |
+| GET | `/supervisor/cases?status=active\|closed&limit=&cursor=` | bearer, supervisor/admin | Cases in scope with midwife and patient summary, paged by `next_cursor` |
 | POST | `/sync/push` | bearer | Up to 500 queued changes, a status for each |
 | GET | `/sync/pull?since=` | bearer | Changed rows per table |
 
@@ -85,6 +87,16 @@ The server enforces these rules:
 
 Tables: `maternal_profiles`, `pph_cases`, `interventions`, `vital_signs`, `identification_checks`, `training_progress`, `training_assessments`, `training_assessments` (graded by the server on push: quizzes from `assessment_data.answers`, scenarios by replaying `assessment_data.intervention_log`; the app's `score` and `is_passed` are replaced, and an assessment that can't be graded is rejected as `invalid`), `certificates` (pull only: the server issues them), and `profiles` (update only; training stage and completion percentage are set by the server).
 
+## Roles
+
+Accounts are midwives when they register. There is no admin UI yet; grant a role with:
+
+```bash
+npm run user:role -- nurse@example.com supervisor   # or admin, or midwife
+```
+
+A supervisor with no `facility_location` sees no cases.
+
 ## Configuration
 
 See [.env.example](.env.example). Required:
@@ -98,6 +110,8 @@ In production also set:
 - `PASSWORD_RESET_URL` to the public `https://…/reset-password`
 - `CORS_ORIGINS` for any web dashboard
 
+
+Email: set `SMTP_URL` (`smtp://user:pass@host:587`, or `smtps://` on 465) or `RESEND_API_KEY`, plus `MAIL_FROM`. With neither, reset links are only logged in development and not sent in production.
 ## Deployment
 
 The `Dockerfile` builds the API; on start the container runs `prisma migrate deploy`, then the server.
@@ -122,5 +136,6 @@ CI (`.github/workflows/ci.yml`) runs the type check, lint, unit and e2e tests (a
 
 ## Not done yet
 
-- **Email delivery.** Password reset links are written to the server log in development. In production nothing is sent until an email provider is added.
+- **Supervisor web dashboard.** The API (`/supervisor/*`) is in place; the web front end is not built.
+- **AI photo upload.** Estimation photos stay on the device; only the local file path syncs.
 - **Hosting.** Where it runs (VPS, Railway/Render, AWS…) is still to be chosen; the image is ready for any of them.
