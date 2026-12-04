@@ -16,11 +16,14 @@ export function imageKeyOwner(key: string): string | null {
 }
 
 /**
- * For a `blood_loss_image_uri` pushed by the app: a server reference must be to
- * one of the caller's own photos. Other values (a local file path before the
- * upload, or null) pass through.
+ * For a `blood_loss_image_uri` pushed by the app: null, or a reference to one of
+ * the caller's own uploads. Device file paths are refused (the app uploads the
+ * photo before pushing the row), so no path from one device reaches another.
  */
 export function checkImageReference(value: unknown, userId: string): string | null {
-  if (typeof value !== 'string' || !value.startsWith(UPLOAD_REF_PREFIX)) return null;
-  return imageKeyOwner(value.slice(UPLOAD_REF_PREFIX.length)) === userId ? null : 'blood_loss_image_uri: not one of your uploads';
+  if (value === null || value === undefined) return null;
+  if (typeof value === 'string' && value.startsWith(UPLOAD_REF_PREFIX) && imageKeyOwner(value.slice(UPLOAD_REF_PREFIX.length)) === userId) {
+    return null;
+  }
+  return 'blood_loss_image_uri: must be one of your uploads (upload:<key>) or null';
 }

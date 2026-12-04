@@ -63,7 +63,7 @@ describe('blood-loss photo uploads', () => {
     await request(server()).get(`/uploads/blood-loss/${owner.id}/..%2F..%2Fsecret`).set(auth(owner.token)).expect(400);
   });
 
-  it("won't sync a reference to someone else's photo", async () => {
+  it("won't sync a device path or a reference to someone else's photo", async () => {
     const caseId = randomUUID();
     const push = (token: string, changes: unknown[]) =>
       request(server()).post('/sync/push').set(auth(token)).send({ changes }).expect(200);
@@ -72,7 +72,8 @@ describe('blood-loss photo uploads', () => {
     const res = await push(other.token, [
       { table: 'vital_signs', op: 'INSERT', record_id: randomUUID(), data: { pph_case_id: caseId, blood_loss_image_uri: uploaded.ref } },
       { table: 'vital_signs', op: 'INSERT', record_id: randomUUID(), data: { pph_case_id: caseId, blood_loss_image_uri: 'file:///data/photo.jpg' } },
+      { table: 'vital_signs', op: 'INSERT', record_id: randomUUID(), data: { pph_case_id: caseId, blood_loss_image_uri: null } },
     ]);
-    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(['rejected', 'applied']);
+    expect(res.body.results.map((r: { status: string }) => r.status)).toEqual(['rejected', 'rejected', 'applied']);
   });
 });
