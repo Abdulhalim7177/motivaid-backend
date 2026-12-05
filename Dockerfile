@@ -4,7 +4,7 @@
 
 FROM node:24-alpine AS build
 WORKDIR /app
-COPY package.json package-lock.json ./
+COPY package.json package-lock.json tsconfig.json ./
 COPY prisma ./prisma
 COPY prisma.config.ts ./
 RUN npm ci
