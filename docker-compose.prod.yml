@@ -1,0 +1,40 @@
+# Production stack for AWS Lightsail VPS (API + PostgreSQL 17 behind Caddy).
+# First boot (build locally on VPS): docker compose -f docker-compose.prod.yml up -d --build
+# Auto-deploy (pull from GHCR):      docker compose -f docker-compose.prod.yml pull api && docker compose -f docker-compose.prod.yml up -d --no-deps api
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    restart: unless-stopped
+    env_file:
+      - .env.production
+    command:
+      - postgres
+      - -c
+      - shared_buffers=128MB
+      - -c
+      - max_connections=50
+      - -c
+      - work_mem=4MB
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U $${POSTGRES_USER:-motivaid} -d $${POSTGRES_DB:-motivaid}']
+      interval: 5s
+      timeout: 5s
+      retries: 15
+
+  api:
+    image: ghcr.io/abdulhalim7177/motivaid-backend:latest
+    build: .
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    env_file:
+      - .env.production
+    ports:
+      - '127.0.0.1:3000:3000'
+
+volumes:
+  pgdata:
