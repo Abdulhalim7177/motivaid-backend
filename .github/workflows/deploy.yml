@@ -64,13 +64,18 @@ jobs:
             git fetch origin main
             git reset --hard origin/main
             docker compose -f docker-compose.prod.yml pull api
-            docker compose -f docker-compose.prod.yml up -d --no-deps api
+            # Starts postgres if needed, recreates api (which runs `prisma migrate deploy` on boot)
+            docker compose -f docker-compose.prod.yml up -d
 
-            echo "Waiting for API readiness..."
+            echo "Waiting for API readiness (after Prisma migrations)..."
             for i in $(seq 1 30); do
               if curl -fsS http://127.0.0.1:3000/ready >/dev/null 2>&1; then
                 echo "API is ready!"
-                docker image prune -f
+                # Remove all unused images and build cache so old deploys never fill disk
+                docker image prune -af
+                docker builder prune -af
+                docker container prune -f
+                df -h /
                 exit 0
               fi
               sleep 2
