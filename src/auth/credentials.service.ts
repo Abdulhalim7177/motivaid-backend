@@ -48,8 +48,10 @@ export class CredentialsService {
       if (error instanceof EmailTakenError) throw new ConflictException('An account with this email already exists');
       throw error;
     }
-    await this.audit.log(user.id, 'auth.register');
-    const pair = (await this.tokens.issue(user.id, { method: 'password' })) as TokenPair;
+    const [, pair] = await Promise.all([
+      this.audit.log(user.id, 'auth.register'),
+      this.tokens.issue(user.id, { method: 'password' }) as Promise<TokenPair>,
+    ]);
     return { user: toProfileResponse(user), ...toTokenResponse(pair) };
   }
 
@@ -62,9 +64,11 @@ export class CredentialsService {
     if (this.passwordHasher.needsRehash(found.passwordHash)) {
       await this.users.updatePasswordHash(found.user.id, await this.passwordHasher.hash(body.password));
     }
-    await this.users.touchLastLogin(found.user.id);
-    await this.audit.log(found.user.id, 'auth.login');
-    const pair = (await this.tokens.issue(found.user.id, { method: 'password' })) as TokenPair;
+    const [, , pair] = await Promise.all([
+      this.users.touchLastLogin(found.user.id),
+      this.audit.log(found.user.id, 'auth.login'),
+      this.tokens.issue(found.user.id, { method: 'password' }) as Promise<TokenPair>,
+    ]);
     return { user: toProfileResponse(found.user), ...toTokenResponse(pair) };
   }
 }
