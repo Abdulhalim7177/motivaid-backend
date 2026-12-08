@@ -11,7 +11,7 @@ services:
     command:
       - postgres
       - -c
-      - shared_buffers=128MB
+      - shared_buffers=64MB
       - -c
       - max_connections=50
       - -c

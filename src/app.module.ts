@@ -33,6 +33,7 @@ import { UsersModule } from './users/users.module.js';
           ttl: config.getOrThrow<Duration>('REFRESH_TOKEN_TTL'),
           absoluteTtl: config.getOrThrow<Duration>('REFRESH_TOKEN_ABSOLUTE_TTL'),
         },
+        password: { logN: config.getOrThrow<number>('SCRYPT_LOG_N') },
         passwordReset: { url: config.getOrThrow<string>('PASSWORD_RESET_URL'), ttl: '1h' },
       }),
     }),

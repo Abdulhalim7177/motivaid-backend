@@ -38,6 +38,8 @@ export const envSchema = z.object({
   S3_ENDPOINT: z.url().optional(),
   THROTTLE_LIMIT: z.coerce.number().int().positive().default(300),
   SYNC_BODY_LIMIT: z.string().default('5mb'),
+  // scrypt log2(N): 14 = 16 MiB (fits 512 MB VPS without swap thrashing), 17 = 128 MiB.
+  SCRYPT_LOG_N: z.coerce.number().int().min(10).max(20).default(14),
 });
 
 export type Env = z.infer<typeof envSchema>;
